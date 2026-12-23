@@ -12,7 +12,7 @@ canvas { display:block; width:100%; height:100%; touch-action:manipulation }
 </style>
 </head>
 <body>
-<canvas id="christmas" role="img" aria-label="粉色星光从礼物盒中飞出，汇聚成一棵闪闪发光的圣诞树。亲爱的你，圣诞快乐！但愿这个冬天，爱与好运同在，在无法预料的未来里，我们平安就好。祝眉目舒展，顺问冬安。"></canvas>
+<canvas id="christmas" role="img" aria-label="粉色星光从礼物盒中飞出，汇聚成一棵闪闪发光的圣诞树。亲爱的瑾，圣诞快乐！"></canvas>
 <script>
 (() => {
 "use strict";
@@ -767,11 +767,10 @@ function lettering() {
 lettering();
 
 const greeting = [
-    "圣诞快乐！",
-    "但愿这个冬天，爱与好运同在，",
-    "在无法预料的未来里，",
-    "我们平安就好。",
-    "祝眉目舒展，顺问冬安。"
+    "圣诞快乐",
+    "但愿这个冬天，爱与好运同在",
+    "在我眼里，你永远胜过别人",
+    "ZGC \u{1F497} LJ"
 ];
 function wishes(t) {
     if(t<11.28) return;
@@ -804,7 +803,7 @@ function wishes(t) {
             x+=text.charCodeAt(i)<128?ctx.measureText(text[i]).width:step;
         }
     }
-    type("TO: 亲爱的你",5,60,12.59,.073,14.1,15,"#ffcde1");
+    type("TO: 亲爱的瑾",5,60,12.59,.073,14.1,15,"#ffcde1");
     const starts=[13.35,13.65,14.0,14.36,14.67];
     for(let i=0;i<greeting.length;i++) {
         type(greeting[i],5,86+i*16.8,starts[i],.043,11.05,11.06,"#fff8f7");
