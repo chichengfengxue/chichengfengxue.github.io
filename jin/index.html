@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07080b">
+<title>Merry Christmas · 圣诞快乐</title>
+<style>
+* { box-sizing:border-box }
+html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#07080b }
+canvas { display:block; width:100%; height:100%; touch-action:manipulation }
+</style>
+</head>
+<body>
+<canvas id="christmas" role="img" aria-label="粉色星光从礼物盒中飞出，汇聚成一棵闪闪发光的圣诞树。亲爱的你，圣诞快乐！但愿这个冬天，爱与好运同在，在无法预料的未来里，我们平安就好。祝眉目舒展，顺问冬安。"></canvas>
+<script>
+(() => {
+"use strict";
+
+const canvas = document.getElementById("christmas");
+const ctx = canvas.getContext("2d", { alpha: false });
+const PI = Math.PI, TAU = 2 * PI;
+const {sin, cos, sqrt, exp, abs, floor, min, max, pow} = Math;
+const clamp = v => min(1, max(0, v));
+const mix = (a, b, u) => a + (b - a) * u;
+const fract = x => x - floor(x);
+function ease(a, b, t) {
+    const u = clamp((t-a)/(b-a));
+    return u*u*(3-2*u);
+}
+function curve(keys, t) {
+    if (t <= keys[0][0]) return keys[0][1];
+    for (let i = 1; i < keys.length; i++) {
+        const [x, y] = keys[i];
+        if (t > x) continue;
+        const [x0, y0] = keys[i-1];
+        const [xl, yl] = keys[max(0,i-2)], [xr, yr] = keys[min(i+1,keys.length-1)];
+        const u = (t-x0)/(x-x0);
+        const v0 = (y-yl)*(x-x0)/(x-xl), v1 = (yr-y0)*(x-x0)/(xr-x0);
+        return mix(y0,y,u*u*(3-2*u)) + u*(1-u)*((1-u)*v0-u*v1);
+    }
+    return keys[keys.length-1][1];
+}
+
+let seed = 0x249fad;
+function random() {
+    seed = seed + 0x6D2B79F5 | 0;
+    let n = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    n = n + Math.imul(n ^ n >>> 7, 61 | n) ^ n;
+    return ((n ^ n >>> 14) >>> 0) / 4294967296;
+}
+const rand = (a,b) => mix(a,b,random());
+const gauss = () => (random()+random()+random()+random()-2)*1.73;
+
+function layer(w,h) {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    return c.getContext("2d");
+}
+function radial(stops, side=128) {
+    const g = layer(side,side), r = side/2;
+    const gradient = g.createRadialGradient(r,r,0,r,r,r);
+    for (const [at,color] of stops) gradient.addColorStop(at,color);
+    g.fillStyle = gradient;
+    g.fillRect(0,0,side,side);
+    return g.canvas;
+}
+const glint = radial([[0,"#fff"],[.13,"#fffafc"],[.3,"#ffe3eef2"],[.48,"#ffcfe08c"],[.7,"#ffb5d82b"],[1,"#ffc3dd00"]],48);
+const bloom = radial([[0,"#fffaff"],[.12,"#ffe7f5f2"],[.33,"#ffa7d894"],[.55,"#ff88cc3b"],[.8,"#ec66b611"],[1,"#ff86bc00"]]);
+const white = radial([[0,"#fff"],[.22,"#fff"],[.6,"#fff3f89a"],[1,"#fff0f500"]],48);
+const flare = radial([[0,"#fff"],[.18,"#fff9fc"],[.34,"#ffdfedc5"],[.55,"#ff9dc064"],[.8,"#e77db029"],[1,"#ff90c000"]]);
+function light(sprite,x,y,w,h,alpha=1) {
+    if (alpha < .003 || w <= 0 || h <= 0) return;
+    ctx.globalAlpha = min(1,alpha);
+    ctx.drawImage(sprite,x-w*.5,y-h*.5,w,h);
+}
+function spark(x,y,r,a) {
+    light(white,x,y,r,r,a);
+    light(bloom,x,y,r*3,r*3,a*.36);
+    light(white,x,y,r*4,r*.18,a*.44);
+    light(white,x,y,r*.18,r*3.5,a*.42);
+}
+
+// A separate box and lid let light emerge through the opening.
+function giftPiece(lid) {
+    const pen = layer(480,432);
+    pen.scale(8,8);
+    pen.translate(30,27);
+    const shade = (x,y,u,v,colors) => {
+        const brush = pen.createLinearGradient(x,y,u,v);
+        colors.forEach((c,i) => brush.addColorStop(i/(colors.length-1),c));
+        return brush;
+    };
+    function face(points,fill) {
+        pen.beginPath();
+        for (const p of points) pen.lineTo(p[0],p[1]);
+        pen.closePath();
+        pen.fillStyle=fill;
+        pen.fill();
+    }
+    function bow(path, colors, width, x, sign) {
+        pen.save();
+        pen.scale(sign,1);
+        pen.lineWidth=width;
+        pen.strokeStyle=shade(x,-24,x+6,-12,colors);
+        pen.lineJoin="round";
+        pen.stroke(new Path2D(path));
+        pen.restore();
+    }
+    const satin = ["#b85e78","#f9b6c7","#ffe2e8","#e8a5b8","#b16d85"];
+    const pale = ["#a84d72","#ffcada","#fffcff","#e7aabb"];
+    const x = lid ? 23.6 : 22.6, y = lid ? -10 : -2.3;
+    const h = lid ? 7.6 : 19.4, edge=-3.3;
+    face([[-x,y],[edge,y-2.8],[x,y],[edge,y+4.2]],lid?"#ffedf0":"#562536");
+    face([[-x,y],[edge,y+4.2],[edge,y+h+4.2],[-x,y+h]],
+        shade(-x,y,edge,y+h,lid?["#e9dade","#c4afb6","#a08d97"]:["#796773","#baa2aa","#907581"]));
+    face([[edge,y+4.2],[x,y],[x,y+h],[edge,y+h+4.2]],
+        shade(edge,y,x,y+h,lid?["#e4cdd0","#fff4f6","#ccbdc2"]:["#a7959f","#e0c9cb","#a69099"]));
+    if (!lid) {
+        pen.save();
+        pen.globalCompositeOperation="source-atop";
+        for(let i=0;i<3400;i++) {
+            pen.fillStyle=i%2?"#fff6f43b":"#36132527";
+            pen.fillRect(rand(-23,23),rand(-1,22),rand(.08,.44),rand(.08,.48));
+        }
+        pen.restore();
+    }
+    for(const side of [-1,1]) {
+        const left=side<0?-16:8.4, right=left+(side<0?4.5:5.4);
+        const ty=u=>y+4.2*(side<0?(u+x)/(edge+x):(x-u)/(x-edge));
+        face([[left,ty(left)],[right,ty(right)],[right,ty(right)+h],[left,ty(left)+h]],
+            shade(left,y,right,y,satin));
+        if(lid) face([[left,ty(left)],[right,ty(right)],[-left,-11],[-right,-11.4]],"#f4b6c8");
+    }
+    if(lid) {
+        const loop="M 0 -10 C 3 -14 11 -25 14.2 -20 C 18 -13 7.8 -12 0 -10";
+        for(const side of [-1,1]) {
+            bow(loop,["#a26576","#763449","#bd667e"],2.9,9,side);
+            bow(loop,pale,2.2,9,side);
+            bow("M 1 -10 C 6 -17 12 -23 14 -20",["#fff","#ffdfdd"],.45,10,side);
+            bow("M 0 -10 Q 6 -13 12 -9",satin,1.9,6,side);
+        }
+        pen.fillStyle=shade(-3,-14,1,-8,pale);
+        pen.beginPath();
+        pen.ellipse(0,-11,3,2.6,-.2,0,TAU);
+        pen.fill();
+    } else {
+        face([[-x,y],[edge,y+4],[x,y],[x,y+2.1],[edge,y+6.8],[-x,y+2]],"#29162248");
+    }
+    return pen.canvas;
+}
+const box = giftPiece(false), lid = giftPiece(true);
+function gift(x,y,size,open,opacity) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(size,size);
+    ctx.globalCompositeOperation="source-over";
+    ctx.globalAlpha=opacity;
+    ctx.drawImage(box,-30,-27,60,54);
+    ctx.translate(1.8*open,-9*open);
+    ctx.rotate(-.065*open);
+    ctx.drawImage(lid,-30,-27,60,54);
+    ctx.restore();
+}
+
+let width, height, pixelRatio, sceneScale, centerX, originY, portrait;
+let textScale, textX, textY, sky;
+const snow = Array.from({length:2450}, () => ({
+    x:random(), y:random(), z:random()**2, phase:rand(0,TAU), drift:rand(-1,1)
+}));
+function resize() {
+    width = max(1,innerWidth);
+    height = max(1,innerHeight);
+    pixelRatio = min(devicePixelRatio || 1, 2.5, sqrt(3800000/(width*height)));
+    canvas.width=Math.round(width*pixelRatio);
+    canvas.height=Math.round(height*pixelRatio);
+    portrait = width/height < 1.13;
+    if(portrait) {
+        sceneScale = min(width/250, height/541);
+        const textSpace = min(width/204, (height-sceneScale*334)/170);
+        textScale = min(textSpace,sceneScale*1.2);
+        originY = (height-sceneScale*332-textScale*169)/2;
+        centerX = width*.5;
+        textX = centerX - 92*textScale;
+        textY = originY+sceneScale*334;
+    } else {
+        sceneScale = min(height/332,width/422);
+        const wide = width/sceneScale;
+        centerX = width/2 - sceneScale*max(0, 295-wide/2)*.81;
+        originY = (height-332*sceneScale)*.5;
+        textScale = min(sceneScale,(width-centerX-92*sceneScale)/199);
+        textX = centerX+92*sceneScale;
+        textY = originY+55*sceneScale;
+    }
+    const r = max(width,height)*.8;
+    sky=ctx.createRadialGradient(centerX,originY+sceneScale*195,0,centerX,originY+sceneScale*195,r);
+    sky.addColorStop(0,"#09090e");
+    sky.addColorStop(.5,"#07080b");
+    sky.addColorStop(1,"#050609");
+}
+
+function snowfall(t) {
+    const visible = ease(6.8,9.2,t);
+    if(visible===0) return;
+    const count = min(2450,Math.round(width*height/(sceneScale*sceneScale)*.0092));
+    for(let j=0;j<count;j++) {
+        const f=snow[j], speed=2.8+f.z*9;
+        const y=fract(f.y+t*speed*sceneScale/(height+6))*(height+6)-3;
+        const x=f.x*width+sceneScale*(sin(t*.38+f.phase)*2+t*f.drift*.35);
+        const r=sceneScale*(.52+f.z*1.69);
+        const a=(.085+.43*f.z)*(.74+.26*cos(f.phase+1.4*t))*visible;
+        light(white,x,y,r,r*(1.05+f.z*.36),a);
+    }
+}
+
+// The light winds up the tree as the camera pulls back and tilts down.
+const travel = [[.81,-.5],[1.00,-.414],[1.13,-.238],[1.255,0],[1.5,.52],
+    [1.603,1],[1.781,2],[1.922,3],[2.04,4],[2.178,5],[2.38,6.02],[2.58,6.12],[3.1,6.12]];
+const tipHeights = [[1.0,-68],[1.5,-43],[1.75,-17],[2,15],[2.25,39],[2.5,72],[2.75,135],[3.04,164],[3.4,155]];
+const trailDust=Array.from({length:1250},()=>({
+    age:random(), x:gauss(), y:random()**1.7, size:rand(.22,1.2), shine:random()
+}));
+function flight(t) {
+    const opening = ease(.53,.92,t);
+    const descent=ease(.48,1.30,t);
+    const fade=1-ease(.98,1.41,t);
+    const gx=1.2, gy=188+86*descent+sin(t*4.2)*1.3;
+    if(fade>0) {
+        gift(gx,gy,1-.21*descent,opening,fade);
+        const flash = ease(.46,.86,t)*(1-ease(.84,1.28,t));
+        light(bloom,gx,gy-9,134,114,flash*.57);
+        light(flare,gx,gy-8,270,8,flash*.45);
+        light(flare,gx,gy-8,111,51,flash*.66);
+    }
+    if(t<.81 || t>3.58) return;
+    const phase=curve(travel,t);
+    const back = curve(tipHeights,t);
+    const yaw = .12*ease(1.46,2.5,t);
+    const lift = ease(1.55,2.65,t);
+    const perspective = ease(1.34,2.24,t);
+    const radiusOffset = 14*(1-perspective);
+    const finalAlpha=1-ease(3.08,3.55,t);
+    function position(s) {
+        const turn = s*PI;
+        const radius = max(10, 9+20*(6-s)+1.98*(6-s)*(6-s)+radiusOffset);
+        const x = -radius*cos(turn+yaw);
+        const depth = sin(turn) * radius;
+        const y = back + (6-s)*(42.8+lift*2.8+(6-s)*.8) -
+            (.125+.042*perspective)*depth + 4 +
+            (1-ease(-.42,.08,s))*ease(1.2,1.65,t)*61;
+        const launch = ease(-.51,-.11,s);
+        const headStart = gy-8+ease(1.02,1.32,t)*74;
+        const falling = 39*ease(1.21,1.69,t)*(1-ease(-.3,.03,s));
+        const aim = 12*exp(-((s-1.9)**2)*3.3)*(1-ease(1.84,2.12,t));
+        return [mix(0,x,.64+.36*launch), mix(headStart,y,launch)+falling-aim];
+    }
+    const start=max(-.5,phase-4.79);
+    ctx.lineCap="round";
+    ctx.lineJoin="round";
+    const points=Math.ceil((phase-start)*115);
+    for(let i=0;i<13;i++) {
+        const a=phase-(phase-start)*i/13;
+        const b=phase-(phase-start)*(i+1)/13;
+        ctx.beginPath();
+        const samples=max(2,Math.floor(points/13));
+        for(let j=0;j<=samples;j++) ctx.lineTo(...position(mix(a,b,j/samples)));
+        ctx.globalAlpha=finalAlpha*(.97-.7*(i/13)**4);
+        ctx.strokeStyle="#ffd4eb";
+        ctx.lineWidth=(.74+.79*exp(-.44*i))*(1-.19*lift);
+        ctx.stroke();
+        ctx.globalAlpha*=.075;
+        ctx.lineWidth*=4;
+        ctx.stroke();
+    }
+    for(let i=0;i<trailDust.length;i++) {
+        const d=trailDust[i], age=fract(d.age+t*1.4);
+        const moment=t-age*.63;
+        const cadence=36;
+        const s=curve(travel,mix(moment,Math.round(moment*cadence)/cadence,.82));
+        if(s<=-.49) continue;
+        const [x,y] = position(s);
+        const scale=(1+exp(-((t-1.08)**2)*11)*.9);
+        const r=scale*d.size*(2.25-age*.85);
+        light(glint,x+d.x*(.6+3*age),y+(2.5+age*42)*d.y,r,r,
+              finalAlpha*(1-age)*(.46+d.shine*.82));
+    }
+    const [x,y]=position(phase);
+    const size=curve([[.81,7],[.97,114],[1.27,73],[1.5,49],[1.73,64],[2.08,47],[2.49,50],[3.05,50],[3.38,80]],t);
+    const headAlpha = ease(.81,.95,t)*(1-ease(3.04,3.45,t));
+    light(bloom,x,y,size*1.63,size*1.63,headAlpha*.33);
+    light(flare,x,y,size,size,headAlpha*.85);
+    light(white,x,y,size*.38,size*.38,headAlpha*.54);
+    light(bloom,x,y,size*4.7,size*.116,headAlpha*.28);
+    light(white,x,y,size*2.6,size*.042,headAlpha*.12);
+}
+
+// Accumulate fractional light at subpixel positions before applying the glow.
+// This keeps even the finest points visible on both high and low DPI displays.
+let field, mist, halo;
+const layers = new Map();
+let silver, pink, image, raster, stride, rows, fieldLeft, fieldTop, grain;
+const tonal = new Uint8ClampedArray(8192);
+for(let i=0;i<tonal.length;i++) tonal[i]=255*(1-exp(-i/256));
+function beginField(x,y,w,h,scale) {
+    stride = Math.ceil(w*scale);
+    rows = Math.ceil(h*scale);
+    fieldLeft=x;
+    fieldTop=y;
+    grain=scale;
+    let buffers=layers.get(w);
+    if(!buffers || buffers.field.canvas.width!==stride || buffers.field.canvas.height!==rows) {
+        const base=layer(stride,rows);
+        buffers={
+            field:base,
+            mist:layer(Math.ceil(w*.63),Math.ceil(h*.63)),
+            halo:layer(Math.ceil(w*.63),Math.ceil(h*.63)),
+            image:base.createImageData(stride,rows),
+            silver:new Float32Array(stride*rows),
+            pink:new Float32Array(stride*rows)
+        };
+        layers.set(w,buffers);
+    }
+    ({field,mist,halo,image,silver,pink}=buffers);
+    raster=image.data;
+    silver.fill(0);
+    pink.fill(0);
+}
+function speck(plane,x,y,light) {
+    const fx=(x-fieldLeft)*grain, fy=(y-fieldTop)*grain;
+    const px=fx|0, py=fy|0;
+    if(px<0 || py<0 || px>=stride-1 || py>=rows-1) return;
+    const pos=py*stride+px, dx=fx-px, dy=fy-py;
+    const near=light*(1-dy), far=light*dy;
+    plane[pos]+=near*(1-dx);
+    plane[pos+1]+=near*dx;
+    plane[pos+stride]+=far*(1-dx);
+    plane[pos+stride+1]+=far*dx;
+}
+function displayField(power,soft,wide,detail=1) {
+    const w=stride/grain,h=rows/grain;
+    for(let i=0,j=0;i<silver.length;i++,j+=4) {
+        const a=silver[i]*power, b=pink[i]*power;
+        raster[j]=tonal[min(8191,(a+b)|0)];
+        raster[j+1]=tonal[min(8191,(a*.85+b*.407)|0)];
+        raster[j+2]=tonal[min(8191,(a*.925+b*.683)|0)];
+        raster[j+3]=255;
+    }
+    field.putImageData(image,0,0);
+    const mw=mist.canvas.width, mh=mist.canvas.height;
+    mist.drawImage(field.canvas,0,0,mw,mh);
+    ctx.globalAlpha=detail;
+    ctx.drawImage(field.canvas,fieldLeft,fieldTop,w,h);
+    function glowPass(blur, strength) {
+        if(strength<=0) return;
+        halo.clearRect(0,0,mw,mh);
+        halo.filter="blur("+blur+"px)";
+        halo.drawImage(mist.canvas,0,0);
+        halo.filter="none";
+        ctx.globalAlpha=min(1,strength);
+        ctx.drawImage(halo.canvas,fieldLeft,fieldTop,w,h);
+    }
+    glowPass(1.14,soft);
+    glowPass(4.8,wide);
+}
+
+// A ring of stardust expands, folds inwards and settles onto a cone.
+const dust = [];
+for(let i=0;i<47000;i++) {
+    const a = rand(0,TAU);
+    const v = sqrt(random());
+    dust.push({
+        a, v, orbit: i%5===0 ? .93+gauss()*.04 : .07+v*.84,
+        height:gauss(), turbulence:gauss(), power:rand(.2,1.7)
+    });
+}
+const ringRadii=[[3.06,0],[3.23,201],[3.52,269],[3.76,261],[4.25,196],[4.72,123],[5.01,69],[5.33,82]];
+const ringCenter=[[3.06,169],[3.24,245],[3.52,261],[3.93,225],[4.42,189],[4.65,189],[5.06,192],[5.56,188]];
+function gather(t) {
+    if(t<3.06 || t>5.62) return;
+    const r=curve(ringRadii,t), cy=curve(ringCenter,t);
+    const condense=ease(4.38,5.34,t), delta=t-3.06;
+    const alpha=ease(3.06,3.21,t)*(1-ease(4.79,5.62,t));
+    const twist=delta*1.06;
+    const sine=sin(twist), cosine=cos(twist);
+    const thickness=9+16*condense;
+    beginField(-314,15,628,357,1.48);
+    for(let i=0;i<dust.length;i++) {
+        const d=dust[i];
+        const spiral = d.a + 10*d.v;
+        const rad = (d.orbit+.06*sin(spiral*3+twist)+.02*d.turbulence)*r;
+        const dx=cos(spiral), dz=sin(spiral);
+        const x=rad*(dx*cosine-dz*sine);
+        const y=cy + rad*.174*(dx*sine+dz*cosine) + thickness*d.height +
+            9*sin(d.a*5+twist*1.2)*d.v + condense*(d.v-.64)*87;
+        speck(i%5===0?silver:pink, x, y, d.power);
+    }
+    const fade = 1-.56*condense;
+    const gatherFade = 1-.34*ease(3.92,5.05,t);
+    displayField(205*alpha*fade*gatherFade, .82*alpha, .53*alpha, .29);
+    light(bloom,0,cy,r*2.45,r*.47+48,.26*alpha*fade);
+    const shock = ease(3.06,3.14,t)*(1-ease(3.19,3.7,t));
+    if(shock>0) {
+        const a=1-pow(1-clamp(delta/.61),3);
+        for(let i=0;i<2900;i++) {
+            const d=dust[i], angle=d.a+twist;
+            const edge=195*a+d.turbulence*3;
+            light(glint,edge*cos(angle),170-a*105+d.height*4+21*sin(angle),
+                1.53,1.53,shock*d.power*.65);
+        }
+        for(let i=0;i<1750;i++) {
+            const d=dust[i];
+            const size=1.5*d.power;
+            light(glint,d.turbulence*a*35,162+d.height*a*44,size,size,shock*.53);
+        }
+        light(flare,0,169,458*a,15,shock*.54);
+        light(bloom,0,cy,r*2.5,r*.76,shock*.99);
+    }
+}
+
+// The boughs are groups of needles in cylindrical coordinates. Each tier
+// curves out from the trunk and hangs a little lower towards the viewer.
+const glimmers = [], wire = [];
+const particles = new Float32Array(180000*12);
+let used = 0;
+function needle(x,z,y,radius,u,twinkle,phase,intensity,rose,flare) {
+    const i=used;
+    particles[i]=x;
+    particles[i+1]=z;
+    particles[i+2]=y;
+    particles[i+3]=1/radius;
+    particles[i+4]=u*u*8;
+    particles[i+5]=u*u*14+twinkle*twinkle*twinkle*14;
+    particles[i+6]=5+4*sin(y*.029);
+    particles[i+7]=intensity*(1+.18*cos(phase))*(y<73 ? .66 : 1);
+    particles[i+8]=rose?1:0;
+    particles[i+9]=floor(twinkle*1023);
+    particles[i+10]=.016*radius*sin(y*.078);
+    particles[i+11]=u*.54*sin(radius*.6);
+    used+=12;
+    if(flare>0) glimmers.push({x,z,y,rad:radius,u,twinkle,phase,flare});
+}
+const tiers = [
+    [18.2,71,49],[30,96,58],[43.5,121,72],[59,152,91],
+    [70,184,115],[84,220,144],[97,258,177],[107,287,210]
+];
+for(let tier=0;tier<tiers.length;tier++) {
+    const [radius,yTip,yRoot]=tiers[tier];
+    const branches=Math.ceil(radius*2.06);
+    for(let branch=0;branch<branches;branch++) {
+        const theta=TAU*(branch+random())/branches;
+        const reach=radius*(.976+gauss()*.023);
+        const sag=gauss()*1.97 + 1.4*sin(theta*8+tier*4);
+        const pitch=rand(-.14,.14);
+        const value=rand(.50,1.28);
+        const n=Math.round((29+radius*1.04)*rand(.82,1.18));
+        for(let j=0;j<n;j++) {
+            const u=.06+.94*(1-pow(random(),1.29));
+            const twig=rand(-1,1);
+            const angle=theta+pitch*(1-u)+twig*3.5/radius+gauss()*.007;
+            const size=.31+.69*pow(u,1.72);
+            const rad=reach*size+gauss()*(1+radius*.009);
+            const y=mix(yRoot,yTip,pow(u,1.06))+
+                sag*u + twig*twig*1.4 + gauss()*(1.52+radius*.009);
+            const intensity=(.31+pow(random(),2.8)*2.45)*value*(.54+.48*u);
+            const rose=random() < .115 + (tier===7 ? .23 : 0) + u*.065;
+            needle(cos(angle)*rad,sin(angle)*rad,y,rad,u,random(),rand(0,TAU),
+                intensity,rose,random()<.012 ? rand(.48,1.76) : 0);
+        }
+    }
+}
+for(let i=0;i<12800;i++) {
+    const f=sqrt(random()), ang=rand(0,TAU);
+    const rad=(f*89+6)*sqrt(random());
+    needle(rad*cos(ang),rad*sin(ang),54+f*229,rad,.2,random(),rand(0,TAU),
+        rand(.07,.62),random()<.2,0);
+}
+// A dusting on the rims makes the layered silhouette visible from the side.
+const rimStart = used;
+for(const [radius,yTip] of tiers) {
+    const bottom=radius>100;
+    const count=bottom?25780:radius*38;
+    for(let j=0;j<count;j++) {
+        const angle=bottom?Math.acos(rand(-1,1)):rand(-.24,PI+.24);
+        const u=bottom ? random()**.82 : random()**.7;
+        const rad=radius*(bottom ? .83+.16*u : .73+.29*u)+gauss()*1.9;
+        const y=yTip-(1-u)*(bottom ? 24 : 13)+gauss()*(bottom ? 4.2 : 1.83)+sin(10*angle)*1.5;
+        needle(cos(angle)*rad,sin(angle)*rad,y,rad,.80+.2*u,random(),rand(0,TAU),
+            rand(.18,1.35)*(bottom ? 1.16 : .94),random()<(bottom ? .38 : .19),0);
+    }
+}
+if(used>particles.length) throw new Error("Particle buffer too small");
+for(let i=0;i<12400;i++) {
+    const v=i/12400, angle=v*TAU*31;
+    wire.push({v,c:cos(angle),s:sin(angle),n:gauss(),f:random()});
+}
+
+const heart=[], ground=[];
+const bands=[
+    [[-85,288],[-100,241],[88,246],[49,213]],
+    [[-62,225],[-76,188],[70,198],[39,165]],
+    [[-46,174],[-51,144],[55,148],[32,125]],
+    [[-33,132],[-38,110],[38,108],[20,94]],
+    [[-21,100],[-24,82],[24,84],[11,71]],
+    [[-12,76],[-13,66],[10,67],[5,58]],
+    [[-5,61],[-6,58],[0,55],[1,53]]
+];
+const bandCount = ([start,,,end]) => 600+Math.round((end[0]-start[0])*66);
+const ribbon = new Float32Array(bands.reduce((sum,b)=>sum+bandCount(b),0)*8);
+let ribbonSize=0;
+function cubic(a,b,c,d,u) {
+    const v=1-u;
+    return v*v*v*a+3*v*v*u*b+3*v*u*u*c+u*u*u*d;
+}
+for(const [j,[a,b,c,d]] of bands.entries()) {
+    const count = bandCount(bands[j]);
+    for(let i=0;i<count;i++) {
+        const u=random();
+        const spread=(.96+random()*3.61)*(1-.056*j);
+        const x=cubic(a[0],b[0],c[0],d[0],u)+gauss()*spread;
+        const y=cubic(a[1],b[1],c[1],d[1],u)+gauss()*spread;
+        const base=ribbonSize;
+        ribbon[base]=x;
+        ribbon[base+1]=y;
+        ribbon[base+2]=(285-y)/233;
+        ribbon[base+3]=(.49+.66*sin(PI*u))*(1-.065*j)*rand(.27,1.72);
+        ribbon[base+4]=(22-3.6*j)*(1-u*.6);
+        ribbon[base+5]=2.7-5*u;
+        ribbon[base+6]=j;
+        ribbon[base+7]=random()<.83?1:0;
+        ribbonSize+=8;
+    }
+}
+for(let i=0;i<2100;i++) {
+    const angle=rand(0,TAU), sinA=sin(angle);
+    const r=(i%3===0 ? 1 : sqrt(random()))*(1+gauss()*.055);
+    const z=gauss();
+    const x=r*(16*sinA*sinA*sinA);
+    const y=-r*.854*(13*cos(angle)-5*cos(2*angle)-2*cos(3*angle)-cos(4*angle));
+    heart.push({x,y,z,phase:rand(0,TAU),val:rand(.1,1.4)});
+}
+for(let i=0;i<3800;i++) {
+    const angle=rand(0,TAU);
+    const distance = (i%3 ? random()**.76 : rand(.72,.99))*216;
+    ground.push({x:distance*cos(angle),z:distance*sin(angle),r:distance,
+        y:gauss()*2.35,f:rand(.08,.95),k:random(),phase:rand(0,TAU)});
+}
+function floorLights(t,opacity) {
+    if(opacity<.001) return;
+    light(bloom,0,314,463,46,opacity*.31);
+    light(bloom,0,314,243,34,opacity*.24);
+    light(flare,0,313,124,15,opacity*.17);
+    light(flare,0,309,57,23,opacity*.22);
+    const phase=t*.037, c=cos(phase), s=sin(phase);
+    for(const p of ground) {
+        const x=p.x*c+p.z*s, z=p.z*c-p.x*s;
+        const y=315+z*.104+p.y;
+        const size=.46+p.k*.97;
+        const brightness=(.4+.55*sin(p.phase+t*1.6)**2)*(.96-.33*p.r/216);
+        light(glint,x,y,size,size,opacity*p.f*brightness);
+    }
+    ctx.lineWidth=.34;
+    ctx.strokeStyle="#ffc3dd";
+    for(let i=0;i<12;i++) {
+        ctx.beginPath();
+        const radius=18+i*5+.8*sin(i+t);
+        ctx.ellipse(0,315,radius,radius*.125,0,0,TAU);
+        ctx.globalAlpha=opacity*(.135-.008*i);
+        ctx.stroke();
+    }
+}
+function scaffold(t,cut) {
+    if(t<4.7 || t>7.4) return;
+    const f=ease(4.7,5.65,t);
+    const r=mix(57,91,f);
+    const span=mix(66,231,f);
+    const top=mix(143,56,f);
+    const alpha=f*(1-ease(6.4,7.39,t));
+    const turn=t*2, c=cos(turn), s=sin(turn);
+    for(const pt of wire) {
+        const a=pt.c*c-pt.s*s, z=pt.c*s+pt.s*c;
+        const x=r*pt.v*a+pt.n*1.75;
+        const y=top+span*pt.v+z*pt.v*11+pt.n*.68;
+        if(y>cut+3) continue;
+        speck(pink,x,y,alpha*(.04+pt.f*.42)*(.28+pt.v));
+    }
+    const fade=ease(5.47,6.34,t);
+    ctx.lineWidth=.58;
+    ctx.strokeStyle="#ffbbdf";
+    ctx.beginPath();
+    for(let j=0;j<=500;j++) {
+        const u=j/500, y=top+u*span;
+        if(y>cut) break;
+        const x=sin(17*u+t*.9)*(u*r+2);
+        ctx.lineTo(x,y);
+    }
+    ctx.globalAlpha=alpha*fade*.57;
+    ctx.stroke();
+}
+
+const growth=[[5.81,325],[5.99,223],[6.28,183],[6.56,145],[6.95,97],[7.3,47],[7.55,24]];
+const twinkles=new Float32Array(1024);
+function tree(t) {
+    if(t<4.7) return;
+    const wind=ease(11.5,19.94,t);
+    const cut=curve(growth,t);
+    const visible=ease(5.79,6.34,t);
+    const scale=min(2.82,max(2,sceneScale*pixelRatio));
+    beginField(-147,4,294,328,scale);
+    floorLights(t,visible);
+    scaffold(t,cut);
+    const showTree=t>5.78;
+    const wave=(t-7)*.048;
+    const c=cos(wave),s=sin(wave);
+    if(showTree) {
+        const motion=sin(wave*7), swing=sin(t*.86);
+        for(let i=0;i<1024;i++) twinkles[i]=.98+.48*sin(t*(1.65+i*.0018)+i*23.4);
+        const growing=t<7.5;
+        const sideDrift=.024*sin(t*.85);
+        for(let i=0;i<used;i+=12) {
+            const z=i<rimStart ? c*particles[i+1]-s*particles[i] : particles[i+1];
+            let x=i<rimStart ? c*particles[i]+s*particles[i+1] : particles[i]+sideDrift*z;
+            const left=max(0,-x*particles[i+3]);
+            const gust=wind*left*left;
+            const y=particles[i+2]+z*.154+motion*particles[i+11]-gust*particles[i+4];
+            if(y<cut-9) continue;
+            x+=wind*particles[i+6]+swing*particles[i+10]-gust*particles[i+5]*(y<265?1.26:.67);
+            const depth=.46+.54*clamp(.56+1.05*z*particles[i+3]);
+            let energy=particles[i+7]*twinkles[particles[i+9]]*depth;
+            if(growing) {
+                const f=clamp((y-cut+9)/13);
+                const waveFront=1+1.62*max(0,1-abs(y-cut-4)/10);
+                x*=1+(.1+.04*sin(y*.3))*(1-f);
+                energy*=f*waveFront;
+            }
+            speck(particles[i+8]?pink:silver,x,y,energy);
+        }
+        if(t>9.02) {
+            const progress=(t-9.02)/1.32;
+            const lateral=bands.map((band,j)=>sin(t*.56+j*.8)*1.85);
+            const lift=bands.map((band,j)=>sin(t*.8+j)*.87);
+            for(let i=0;i<ribbonSize;i+=8) {
+                const a=clamp((progress-ribbon[i+2])*18);
+                if(a===0) continue;
+                const j=ribbon[i+6];
+                const x=ribbon[i]+wind*ribbon[i+4]+lateral[j];
+                const y=ribbon[i+1]+wind*ribbon[i+5]+lift[j];
+                speck(ribbon[i+7]?pink:silver,x,y,a*ribbon[i+3]*twinkles[(i>>3)&1023]);
+            }
+        }
+        if(t>10.44) {
+            const opacity=ease(10.44,10.74,t);
+            const beat=1+.032*sin((t-10.48)*4.3)+.11*(1-opacity);
+            for(const p of heart) {
+                const x=p.x*beat+p.z*.4*sin(t*1.5)+p.z*(1-opacity)*3.9;
+                const y=35.6+p.y*beat+p.z*.36-.41*sin(t*1.4);
+                speck(pink,x,y,p.val*1.31*opacity*(.85+.38*sin(p.phase+t*3)));
+            }
+        }
+    }
+    displayField(276*pow(scale/2.65,2.2),.81,.43,.76);
+    if(!showTree) return;
+    for(const p of glimmers) {
+        const z=c*p.z-s*p.x;
+        const pulse=.5+.5*cos((2.16+p.twinkle*2.9)*t+p.phase);
+        if(z<-.12*p.rad || pulse<.42) continue;
+        let x=c*p.x+s*p.z;
+        const gust=wind*max(0,-x/p.rad)**2;
+        const y=p.y+z*.154-gust*p.u*p.u*8;
+        if(y<cut) continue;
+        x+=wind*(5+4*sin(p.y*.029))-gust*(p.u*p.u*14+p.twinkle**3*14);
+        const alpha=pulse**5*clamp((y-cut)/15);
+        if(alpha<.035) continue;
+        if(p.twinkle>.68) spark(x,y,p.flare*1.75,alpha);
+        else light(white,x,y,p.flare*1.65,p.flare*1.65,alpha);
+    }
+    if(t>10.45) {
+        light(bloom,0,35,62,44,ease(10.45,10.82,t)*.12);
+        const beat=1+.032*sin((t-10.48)*4.3);
+        for(let i=0;i<heart.length;i+=15) {
+            const p=heart[i];
+            const alpha=(.5+.5*sin(p.phase+t*3.7))**5;
+            spark(p.x*beat,35.6+p.y*beat,1.3,alpha*ease(10.5,10.8,t));
+        }
+    }
+    const near=visible*ease(5.99,6.55,t);
+    light(flare,0,309,98,13,near*.17);
+    light(bloom,0,310,71,31,near*.21);
+    gift(0,322,.397,0,near*.84);
+    light(flare,0,314,36,14,near*.27);
+}
+
+// Fine upstrokes and shaded downstrokes for the hand-lettered greeting.
+const script=layer(1536,304);
+function lettering() {
+    const g=script;
+    g.scale(8,8);
+    g.translate(1,2);
+    g.fillStyle="#ffe8f4";
+    g.strokeStyle="#fff2fa";
+    g.lineCap="round";
+    g.lineJoin="round";
+    function pen(d,w=.53) {
+        g.lineWidth=w;
+        g.stroke(new Path2D(d));
+    }
+    function shade(d) {g.fill(new Path2D(d));}
+    function letter(x, strokes) {
+        g.save();
+        g.translate(x,0);
+        strokes();
+        g.restore();
+    }
+    // Merry
+    pen("M2 21 C-1 20 1 17 3 18 C6 21 14 11 25 1 Q9 20 10 21 C12 22 26 7 33 1 C26 10 16 20 18 21 Q20 22 26 17");
+    shade("M24 1 Q12 12 5 18 Q9 16 24 1 M25 1 C19 8 6 20 10 21 Q11 21 12 20 Q13 17 25 1 M33 1 C26 8 12 21 18 21 Q20 21.6 21 20.3 Q17 21 23 14 Z");
+    pen("M.7 19 C.3 17.1 3.3 16.3 3.7 18 C4.3 20 1.4 20 1.2 18",.8);
+    function e() {
+        pen("M0 18 C4 19 10 12 6.5 13 C3 13 -4 22 2 21 Q6 21 11 16");
+        shade("M6 13 Q-2 19 1 21 C-4 21 1 14 6 13");
+    }
+    function r() {
+        pen("M-2 18 Q3 13 4 13 L-2 21 Q3 15 7 13 C4 17 6 19 10 16");
+        shade("M4 13 L-1 21 L-3 21 Z M7 13 C6 16 6 17 8 17 Q3 18 7 13");
+    }
+    letter(27,e);
+    letter(37,r);
+    letter(47,r);
+    letter(56,()=>{
+        pen("M-1 17 Q3 13 4 13 Q-5 23 1 21 L11 13 C7 18 -3 32 -7 29 C-10 26 1 22 13 17");
+        shade("M4 13 L1 14 C-5 20 -4 23 1 21 Q-3 21 4 13 M11 13 L9 14 Q1 25 -4 28 Q0 27 11 13");
+    });
+    // Christmas
+    letter(78,()=>{
+        pen("M2 12 C16 12 31 -1 25 .8 C19 1 3 15 6 20 C8 24 19 17 18 14 C17 11 10 16 8 19");
+        shade("M24 1 C17 1 1 15 6 20 C5 15 20 2 24 1 M18 14 Q18 19 10 21 Q18 20 18 14");
+    });
+    letter(99,()=>{
+        pen("M-2 17 L13 5 L-2 21 C4 15 10 11 8 14 C6 17 -2 26 11 17");
+        shade("M13 5 L-1 21 L-3 21 Z M8 14 Q-1 22 5 21 Q2 20 8 14");
+    });
+    letter(110,r);
+    letter(118,()=>{
+        pen("M0 17 L5 13 C3 16 -5 25 7 17");
+        shade("M5 13 L3 13 C0 17 -4 22 2 21 Q-1 20 5 13");
+        pen("M8 9.3 l.7 -.6",1.3);
+    });
+    function s() {
+        pen("M0 17 L5 12 Q4 14 5 17 C6 21 -3 23 -2 19 Q-1 17 1 20 Q4 22 9 17");
+        shade("M5 12 Q3 14 3.6 17 Q4 20 1 21 Q7 20 5 15 Z");
+    }
+    letter(126,s);
+    letter(133,()=>{
+        pen("M-1 18 L13 6 C9 10 -9 29 8 17 M1 12 L15 12");
+        shade("M13 6 Q-5 21 2 21 C-1 20 10 9 13 6");
+    });
+    letter(141,()=>{
+        pen("M0 17 Q8 10 5 14 L-1 21 Q8 13 10 13 L4 21 C12 14 18 10 14 15 C9 20 9 24 18 17");
+        shade("M5 13 L0 21 L-2 21 Z M10 13 L5 21 L3 21 Z M15 14 Q7 21 13 21 Q10 20 15 14");
+    });
+    letter(159,()=>{
+        pen("M8 15 Q9 10 1 16 Q-5 22 1 21 L10 13 C4 19 1 25 13 17");
+        shade("M7 13 Q-2 18 0 21 Q-4 21 0 17 Q4 13 7 13 M10 13 Q1 22 7 21 Q4 20 10 13");
+    });
+    letter(172,s);
+}
+lettering();
+
+const greeting = [
+    "圣诞快乐！",
+    "但愿这个冬天，爱与好运同在，",
+    "在无法预料的未来里，",
+    "我们平安就好。",
+    "祝眉目舒展，顺问冬安。"
+];
+function wishes(t) {
+    if(t<11.28) return;
+    ctx.save();
+    ctx.setTransform(pixelRatio*textScale,0,0,pixelRatio*textScale,
+        pixelRatio*textX,pixelRatio*textY);
+    ctx.globalCompositeOperation="source-over";
+    ctx.globalAlpha=1;
+    const progress=clamp((t-11.28)/1.01);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-2,0,195*progress,38);
+    ctx.clip();
+    ctx.shadowBlur=3*textScale*pixelRatio;
+    ctx.shadowColor="rgba(255,155,207,.38)";
+    ctx.drawImage(script.canvas,0,0,197,39);
+    ctx.restore();
+    const kai = '"STKaiti","KaiTi","Kaiti SC","FangSong","Noto Serif CJK SC","Songti SC","SimSun",serif';
+    function type(text, x, y, start, delay, size, step, color) {
+        ctx.font=size+"px "+kai;
+        ctx.textBaseline="alphabetic";
+        ctx.fillStyle=color;
+        for(let i=0;i<text.length;i++) {
+            const u=(t-start-i*delay)/.082;
+            if(u<=0) return;
+            ctx.globalAlpha=min(1,u);
+            ctx.shadowBlur=2*pixelRatio*textScale*(1-clamp(u));
+            ctx.shadowColor="#faa7dc";
+            ctx.fillText(text[i],x,y);
+            x+=text.charCodeAt(i)<128?ctx.measureText(text[i]).width:step;
+        }
+    }
+    type("TO: 亲爱的你",5,60,12.59,.073,14.1,15,"#ffcde1");
+    const starts=[13.35,13.65,14.0,14.36,14.67];
+    for(let i=0;i<greeting.length;i++) {
+        type(greeting[i],5,86+i*16.8,starts[i],.043,11.05,11.06,"#fff8f7");
+    }
+    ctx.restore();
+}
+
+const cycle = 20;
+let previous=0, elapsed=0;
+function render(now) {
+    if(previous && !document.hidden) elapsed+=(now-previous)*.001;
+    previous=now;
+    const t=elapsed%cycle;
+    ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+    ctx.globalCompositeOperation="source-over";
+    ctx.globalAlpha=1;
+    ctx.fillStyle=sky;
+    ctx.fillRect(0,0,width,height);
+    ctx.globalCompositeOperation="lighter";
+    snowfall(t);
+    const opening=ease(.77,1.16,t)*(1-ease(1.81,2.7,t));
+    const expansion=ease(2.7,3.28,t)*(1-ease(3.84,5.12,t));
+    const flightScale=min(sceneScale,width/508);
+    const ringScale=min(sceneScale,width/566);
+    const camera=mix(mix(sceneScale,flightScale,opening),ringScale,expansion);
+    const initial=1-ease(2.55,5.38,t);
+    const pan=portrait ? .13*height*initial : 0;
+    ctx.translate(mix(centerX,width*.5,initial),originY+pan+(sceneScale-camera)*193);
+    ctx.scale(camera,camera);
+    if(t<3.59) flight(t);
+    gather(t);
+    tree(t);
+    wishes(t);
+    requestAnimationFrame(render);
+}
+addEventListener("resize",resize,{passive:true});
+document.addEventListener("visibilitychange",()=>{previous=0;});
+resize();
+requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
